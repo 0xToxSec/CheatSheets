@@ -1,0 +1,76 @@
+ToxSec Nmap Cheat Sheet
+
+# Nmap CTF Cheat Sheet — Copy/Paste Ready
+
+# 0x00 Fast Recon (TCP)
+nmap -T4 --top-ports 100 -sV -oN fast.txt <TARGET>              # Quick top-100 with banners
+nmap -p- -T4 -sS -oN full_tcp_syn.txt <TARGET>                  # All TCP ports (syn)
+nmap -T4 -p <PORTS> -sV -sC -oN targeted.txt <TARGET>           # Re-verify + versions + default scripts
+
+# 0x01 Stealth & Reliability
+nmap -sS -Pn -n <TARGET>                                        # SYN, no ping, no DNS
+nmap -sV -O --version-all <TARGET>                              # Service/version + OS guess
+nmap -T2 -sV --max-retries 2 --host-timeout 30m <TARGET>        # Gentle for flaky hosts
+
+# 0x02 UDP (points hide here)
+nmap -sU --top-ports 50 -T4 -oN udp_top50.txt <TARGET>          # Quick UDP scan
+nmap -sU -p 53,67,68,69,111,123,137,161,500,514,520,623,1900 -sV -oN udp_focus.txt <TARGET>
+
+# 0x03 Output You Can Use
+nmap -sV -sC -oA scan_all -p <PORTS> <TARGET>                   # Normal+Grepable+XML
+nmap -sV --script vuln -oN vuln.txt <TARGET>                    # Vuln script results
+
+# 0x04 NSE Scripts That Win CTFs
+nmap -sC -sV -p <PORTS> <TARGET>                                # Safe defaults
+nmap -sV --script vuln -p <PORTS> <TARGET>                      # Quick vuln sweep
+nmap --script brute -p <PORTS> <TARGET>                         # Auth brute (mind rules)
+# HTTP recon
+nmap -p80,443,8080,8000,8888 -sV \
+  --script http-title,http-headers,http-server-header,http-methods,http-enum,http-auth,ssl-cert <TARGET>
+# SMB quick wins
+nmap -p445,139 -sV --script smb-protocols,smb2-security-mode,smb2-time,smb2-capabilities,smb-enum-shares,smb-enum-users <TARGET>
+# FTP/SSH/SMTP checks
+nmap -p21  --script ftp-anon,ftp-syst <TARGET>
+nmap -p22  --script ssh2-enum-algos,ssh-hostkey <TARGET>
+nmap -p25,465,587 --script smtp-commands,smtp-enum-users <TARGET>
+# Databases
+nmap -p3306 --script mysql-info <TARGET>
+nmap -p1433 --script ms-sql-info,ms-sql-ntlm-info <TARGET>
+nmap -p5432 --script pgsql-info <TARGET>
+
+# 0x05 Host Discovery (when ping is filtered)
+nmap -PR -sn <CIDR>                                             # ARP ping (LAN)
+nmap -PS80,443,22 -PA80,443,53 -sn <CIDR>                       # TCP SYN/ACK discovery
+nmap -Pn -p- -T4 <TARGET>                                       # Assume up; just scan
+
+# 0x06 Firewall/IDS Evasion (within rules)
+nmap -D RND:5 -sS -Pn <TARGET>                                  # Decoys
+nmap --spoof-mac 0 <TARGET>                                     # Random vendor MAC
+nmap -f -sS <TARGET>                                            # Fragment packets
+nmap --source-port 53 -sS <TARGET>                              # Source port trick
+
+# 0x07 Handy Port Sets
+WEB="80,81,88,443,8000,8008,8080,8081,8443,8888"
+nmap -p $WEB -sV --script http-title,http-methods,http-headers,http-enum <TARGET>
+
+WIN="53,88,135,139,389,445,464,636,3268,5985,9389"
+nmap -p $WIN -sV -sC --script smb-* <TARGET>
+
+UNIX="22,25,53,69,111,123,137,139,161,389,443,515,631,2049"
+nmap -p $UNIX -sV -sC <TARGET>
+
+# 0x08 Speed Patterns (CTF workflow)
+nmap -T4 --top-ports 100 -sV -oA 00_fast <TARGET>               # 1) Lightning recon
+nmap -p- -T4 -sS -oA 01_full <TARGET>                           # 2) Full port map
+# 3) Focused enum on open ports from 01_full
+#    OPEN_FROM_01=$(grep -oP '^\d+/tcp\s+open' 01_full.nmap | cut -d/ -f1 | tr '\n' ',' | sed 's/,$//')
+#    nmap -T4 -sV -sC --script vuln -p $OPEN_FROM_01 -oA 02_enum <TARGET>
+nmap -sU --top-ports 50 -T4 -oA 03_udp <TARGET>                 # 4) UDP spot check
+
+# 0x09 Small Tricks
+grep -oP '^\d+/tcp\s+open' 01_full.nmap | cut -d/ -f1 | tr '\n' ','   # Extract open TCP ports
+nmap -p- --open -T4 --min-rate 2000 -Pn -n --disable-arp-ping <TARGET> --reason
+nmap -sV --version-light -p <PORTS> <TARGET>                           # Fast banner grabs
+
+# 0x0A OS/Version Guessing Boosters
+nmap -sV --version-all -O --osscan-guess -p <PORTS> <TARGET>
